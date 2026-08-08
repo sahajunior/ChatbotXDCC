@@ -203,6 +203,9 @@ export function useChatWorkspace(projectId: string) {
         generatedContent = nextContent
         setStreamContent(nextContent)
       })
+      if (!assistantContent.trim()) {
+        throw new Error('The model returned no answer. Please try again.')
+      }
       if (assistantContent) {
         setMessages((current) => [...current, {
           id: `temp-assistant-${Date.now()}`, role: 'assistant', content: assistantContent, createdAt: new Date().toISOString(),

@@ -355,8 +355,20 @@ test('chat streams stubbed provider output, attaches owned files, and persists h
   const retryRequests = retriedInspection.requests.filter(({ body }) => body.messages?.at(-1)?.content === 'retry-once')
   assert.equal(retryRequests.length, 2)
 
+  const emptyRetryResponse = await fetch(`${baseUrl}/api/projects/${projectId}/chat`, {
+    method: 'POST',
+    headers: { Cookie: ownerCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'empty-once' }),
+  })
+  assert.equal(emptyRetryResponse.status, 200)
+  assert.equal(streamedContent(await emptyRetryResponse.text()), 'Integration response verified.')
+
+  const emptyRetryInspection = await fetch(`${stubUrl}/requests`).then((stubResponse) => stubResponse.json())
+  const emptyRetryRequests = emptyRetryInspection.requests.filter(({ body }) => body.messages?.at(-1)?.content === 'empty-once')
+  assert.equal(emptyRetryRequests.length, 2)
+
   result = await request(`/api/projects/${projectId}/messages`, { cookie: ownerCookie })
-  assert.deepEqual(result.body.messages.map(({ role }) => role), ['user', 'assistant', 'user', 'assistant'])
+  assert.deepEqual(result.body.messages.map(({ role }) => role), ['user', 'assistant', 'user', 'assistant', 'user', 'assistant'])
   assert.equal(result.body.messages.at(-1).content, 'Integration response verified.')
 
   const historyBase = Date.now() - 120_000
@@ -390,6 +402,15 @@ test('chat streams stubbed provider output, attaches owned files, and persists h
   const providerErrorStream = await providerErrorResponse.text()
   assert.match(streamedError(providerErrorStream), /temporarily unavailable/i)
   assert.doesNotMatch(providerErrorStream, /sensitive-provider-debug-payload/)
+
+  const inStreamErrorResponse = await fetch(`${baseUrl}/api/projects/${projectId}/chat`, {
+    method: 'POST',
+    headers: { Cookie: ownerCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'in-stream-secret-error' }),
+  })
+  const inStreamError = await inStreamErrorResponse.text()
+  assert.match(streamedError(inStreamError), /temporarily unavailable/i)
+  assert.doesNotMatch(inStreamError, /sensitive-provider-stream-payload/)
 
   const timeoutResponse = await fetch(`${baseUrl}/api/projects/${projectId}/chat`, {
     method: 'POST',

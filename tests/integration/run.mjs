@@ -126,6 +126,28 @@ async function startOpenRouterStub(port) {
       response.write('data: {"choices":[{"delta":{"content":"Partial"}}]}\n\n')
       return
     }
+    if (lastContent.includes('in-stream-secret-error')) {
+      response.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+      })
+      response.end('data: {"error":{"code":502,"message":"sensitive-provider-stream-payload","metadata":{"error_type":"provider_unavailable"}},"choices":[{"delta":{"content":""},"finish_reason":"error"}]}\n\ndata: [DONE]\n\n')
+      return
+    }
+    if (lastContent.includes('empty-once')) {
+      const attempts = retryAttempts.get(lastContent) || 0
+      retryAttempts.set(lastContent, attempts + 1)
+      if (attempts === 0) {
+        response.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+        })
+        response.end('data: {"choices":[{"delta":{"reasoning":"Invisible reasoning without an answer."}}]}\n\ndata: [DONE]\n\n')
+        return
+      }
+    }
     if (lastContent.includes('retry-once')) {
       const attempts = retryAttempts.get(lastContent) || 0
       retryAttempts.set(lastContent, attempts + 1)

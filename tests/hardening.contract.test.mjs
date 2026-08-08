@@ -47,13 +47,17 @@ test('authentication and chat enforce distributed limits and bounded inputs', as
 })
 
 test('provider requests support timeout and cancellation without exposing provider bodies', async () => {
-  const [provider, chat] = await Promise.all([
+  const [provider, chat, workspace] = await Promise.all([
     read('lib/openrouter.ts'),
     read('app/api/projects/[id]/chat/route.ts'),
+    read('lib/useChatWorkspace.ts'),
   ])
   assert.match(provider, /\bsignal[,}]/)
   assert.match(provider, /AbortSignal\.any/)
+  assert.match(provider, /parsed\.error/)
+  assert.match(provider, /fullResponse\.trim\(\)/)
   assert.doesNotMatch(provider, /await response\.text\(\)/)
   assert.match(chat, /cancel\(\)/)
   assert.match(chat, /providerController\.abort/)
+  assert.match(workspace, /assistantContent\.trim\(\)/)
 })

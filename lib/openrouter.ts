@@ -13,6 +13,29 @@ function cancellationError() {
   return new ChatProviderError('cancelled', 'Generation stopped.')
 }
 
+function unavailableError() {
+  return new ChatProviderError('unavailable', 'The model provider is temporarily unavailable. Please try again.')
+}
+
+function emptyResponseError() {
+  return new ChatProviderError('unavailable', 'The model returned no answer. Please try again.')
+}
+
+function normalizeProviderError(value: unknown) {
+  if (typeof value !== 'object' || value === null) return unavailableError()
+  const error = value as { code?: unknown; metadata?: { error_type?: unknown } }
+  const code = typeof error.code === 'number' ? error.code : Number(error.code)
+  const errorType = error.metadata?.error_type
+
+  if (code === 429 || errorType === 'rate_limit_exceeded') {
+    return new ChatProviderError('rate_limit', 'The model is busy. Please try again shortly.')
+  }
+  if ([408, 504].includes(code) || errorType === 'timeout') {
+    return new ChatProviderError('timeout', 'The model took too long to respond. Please try again.')
+  }
+  return unavailableError()
+}
+
 function delay(ms: number, signal?: AbortSignal) {
   if (!signal) return new Promise<void>((resolve) => setTimeout(resolve, ms))
   if (signal.aborted) return Promise.reject(cancellationError())
@@ -81,17 +104,18 @@ export async function streamChat(
       if (!response.ok) {
         await response.body?.cancel()
         console.error('OpenRouter request failed', { status: response.status })
-        throw new ChatProviderError('unavailable', 'The model provider is temporarily unavailable. Please try again.')
+        throw unavailableError()
       }
 
       if (!response.body) {
-        throw new ChatProviderError('unavailable', 'The model provider is temporarily unavailable. Please try again.')
+        throw unavailableError()
       }
 
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
       let fullResponse = ''
       let buffer = ''
+      let streamError: ChatProviderError | null = null
 
       function consume(line: string) {
         if (!line.startsWith('data: ')) return
@@ -100,6 +124,10 @@ export async function streamChat(
 
         try {
           const parsed = JSON.parse(data)
+          if (parsed.error) {
+            streamError = normalizeProviderError(parsed.error)
+            return
+          }
           const delta = parsed.choices?.[0]?.delta?.content
           if (typeof delta === 'string' && delta) {
             fullResponse += delta
@@ -120,6 +148,19 @@ export async function streamChat(
       }
       if (buffer.trim()) consume(buffer)
 
+      if (streamError) {
+        if (!fullResponse.trim() && attempt < maxRetries) {
+          lastError = streamError
+          continue
+        }
+        throw streamError
+      }
+      if (!fullResponse.trim()) {
+        lastError = emptyResponseError()
+        if (attempt < maxRetries) continue
+        throw lastError
+      }
+
       return fullResponse
     } catch (error) {
       if (options.signal?.aborted) throw cancellationError()
@@ -128,7 +169,7 @@ export async function streamChat(
       }
       if (error instanceof ChatProviderError) throw error
       console.error('OpenRouter stream failed', error)
-      throw new ChatProviderError('unavailable', 'The model provider is temporarily unavailable. Please try again.')
+      throw unavailableError()
     } finally {
       clearTimeout(timeout)
     }
