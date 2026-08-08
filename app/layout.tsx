@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'),
   title: {
-    default: 'Chatbot — Focused AI workspaces',
+    default: 'Chatbot: Focused AI workspaces',
     template: '%s · Chatbot',
   },
   description: 'Create focused AI agents, attach project knowledge, and keep every conversation organized.',

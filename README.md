@@ -122,4 +122,4 @@ public/              Static public assets
 4. Build and deploy the application.
 5. Smoke-test registration, project creation, file upload, chat streaming, settings updates, and deletion on the live origin.
 
-The project is prepared for a Vercel deployment, but no live URL is published yet.
+Live application: [chatbotxdcc.vercel.app](https://chatbotxdcc.vercel.app)
