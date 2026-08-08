@@ -1,41 +1,100 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
-/.pnp
+# Dependencies and package-manager state
+/node_modules/
+/.pnp/
 .pnp.*
 .yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+!.yarn/patches/
+!.yarn/plugins/
+!.yarn/releases/
+!.yarn/versions/
 
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
+# Environment variables and local credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+/.npmrc
+/.dev.vars
+/.dev.vars.*
 *.pem
+*.key
+*.p12
+*.pfx
+*.jks
+/credentials/
+/secrets/
+/credentials.json
+/secrets.json
+/service-account*.json
 
-# debug
+# AI-agent runtime, transcripts, caches, and machine-local settings
+/.omx/
+/.claude/
+/.codex/
+/.agents/
+/.cursor/
+/.continue/
+/.windsurf/
+/.roo/
+/.kilo/
+/.kilocode/
+/.gemini/
+/.ai/
+/.aider*
+/CLAUDE.md
+/PLAN.md
+/DESIGN.md
+
+# Framework and production output
+/.next/
+/.next-integration/
+/out/
+/build/
+/dist/
+/.vercel/
+
+# Tests and reports
+/coverage/
+/.nyc_output/
+/test-results/
+/playwright-report/
+/blob-report/
+
+# Tool caches and generated types
+/.cache/
+/.turbo/
+/.swc/
+.eslintcache
+*.tsbuildinfo
+next-env.d.ts
+
+# Local databases and temporary files
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+/tmp/
+/temp/
+*.tmp
+*.temp
+
+# Logs
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+Desktop.ini
+/.idea/
+/.vscode/
+*.swp
+*.swo
+*~
 
-# vercel
-.vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# Machine-generated local media artifacts
+/*_corrected_*/
