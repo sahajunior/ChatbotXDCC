@@ -1,0 +1,7 @@
+export const MAX_EMAIL_LENGTH = 254
+export const MAX_PASSWORD_LENGTH = 128
+export const MAX_CHAT_MESSAGE_LENGTH = 12_000
+export const MAX_ATTACHED_FILES = 5
+export const MAX_FILE_CONTEXT_CHARACTERS = 100_000
+export const CHAT_HISTORY_LIMIT = 20
+

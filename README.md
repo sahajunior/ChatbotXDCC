@@ -8,8 +8,10 @@ A project-based AI workspace for creating focused agents, attaching text knowled
 - Custom agents and disposable quick chats
 - Per-project system instructions
 - Streamed OpenRouter responses with retry handling
+- Provider timeouts, disconnect cancellation, and sanitized errors
 - TXT, Markdown, CSV, and JSON knowledge uploads
 - Project ownership enforcement on every protected API route
+- PostgreSQL-backed authentication and chat rate limits
 - Responsive light/dark interface with accessible recovery states
 - Offline draft preservation, session-expiry recovery, upload progress, and action feedback
 - Real HTTP API integration tests against an isolated PostgreSQL database
@@ -68,6 +70,7 @@ A project-based AI workspace for creating focused agents, attaching text knowled
 | `JWT_SECRET` | Yes | Signs authentication tokens stored in HTTP-only cookies |
 | `OPENROUTER_API_KEY` | Yes | Authenticates model requests |
 | `OPENROUTER_MODEL` | Yes | Selects the OpenRouter model |
+| `OPENROUTER_TIMEOUT_MS` | No | Provider request deadline; defaults to 45 seconds |
 | `NEXT_PUBLIC_APP_URL` | Production | Builds absolute metadata and social-preview URLs |
 
 Never commit real environment files, connection strings, JWT secrets, or API keys. The repository only permits `.env.example` templates.
@@ -94,6 +97,8 @@ The API runner rejects `TEST_DATABASE_URL` when it resolves to the same PostgreS
 - Project creation, listing, reading, updating, deletion, and ownership denial
 - Knowledge upload validation, persistence, listing, and ownership denial
 - Streaming chat, split SSE chunks, provider retry, attachment context, and message persistence
+- Newest-message context selection, provider timeout, disconnect cancellation, and sanitized failures
+- Authentication rate limits and bounded chat/file inputs
 - Cascading deletion of project messages and files
 
 ## Repository structure

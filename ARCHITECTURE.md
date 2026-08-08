@@ -24,6 +24,7 @@ Chatbot Platform is a single Next.js application containing the browser UI, serv
 │                              │  │                      │
 │ Users · Projects             │  │ Model inference      │
 │ Messages · Files             │  │ SSE response stream  │
+│ Rate-limit buckets           │  │                      │
 └──────────────────────────────┘  └──────────────────────┘
 ```
 
@@ -51,6 +52,7 @@ The server owns:
 - Prisma database access
 - File-content validation and persistence
 - OpenRouter request construction and stream translation
+- Startup validation for required server configuration
 
 ### External services
 
@@ -160,6 +162,12 @@ User 1 ──────── * Project 1 ──────── * Message
 - Text content stored directly in PostgreSQL
 - Creation timestamp
 
+### RateLimitBucket
+
+- Hashed client or account key
+- Fixed-window start and request count
+- Expiration timestamp for bounded cleanup
+
 Deleting a project cascades to its messages and files. User deletion is intentionally restricted until the user's projects are removed.
 
 ## 6. Project and knowledge flow
@@ -188,7 +196,7 @@ Knowledge uploads:
 4. File text is stored in PostgreSQL.
 5. File metadata is returned to the workspace.
 
-The application stores text, not arbitrary binary uploads or external object-storage references.
+The application stores text, not arbitrary binary uploads or external object-storage references. One chat request accepts at most five attached files and 100,000 characters of combined file context.
 
 ## 7. Chat streaming flow
 
@@ -198,8 +206,8 @@ Browser composer
       ▼
 Chat route authenticates and checks ownership
       │
-      ├── Save user message
-      ├── Load last 20 project messages
+      ├── Load newest 19 historical messages
+      ├── Save and append the current user message
       ├── Load selected files owned by this project
       └── Add file text to the latest user context
       │
@@ -217,9 +225,9 @@ Next.js emits normalized SSE content frames
       └── Server saves completed assistant message
 ```
 
-`lib/openrouter.ts` buffers incomplete SSE lines so JSON split across network chunks is not lost. Rate-limited provider requests retry twice with exponential backoff. If a stream fails after producing content, the partial assistant response is preserved.
+`lib/openrouter.ts` buffers incomplete SSE lines so JSON split across network chunks is not lost. Rate-limited provider requests retry twice with exponential backoff. Each provider attempt has a configurable deadline, and provider response bodies are never returned to the browser. If a stream fails after producing content, the partial assistant response is preserved.
 
-The browser may stop generation with an `AbortController`. Failed message text can be restored, and offline sending leaves the draft intact.
+The browser may stop generation with an `AbortController`. Client disconnects cancel the upstream OpenRouter request. Failed message text can be restored, and offline sending leaves the draft intact.
 
 ## 8. Failure and recovery model
 
@@ -230,6 +238,7 @@ The browser may stop generation with an `AbortController`. Failed message text c
 - Expired sessions return to login with a reason.
 - Missing projects redirect to the dashboard; application and route errors use branded recovery screens.
 - Database and provider errors are converted to bounded client responses rather than exposing raw credentials or Prisma errors.
+- Required database, JWT, and provider configuration is validated when each Node.js server instance starts.
 
 ## 9. Test architecture
 
@@ -273,6 +282,7 @@ Required production configuration:
 - `JWT_SECRET`
 - `OPENROUTER_API_KEY`
 - `OPENROUTER_MODEL`
+- `OPENROUTER_TIMEOUT_MS` (optional; defaults to 45 seconds)
 - `NEXT_PUBLIC_APP_URL`
 
 `TEST_DATABASE_URL` is needed by integration jobs, not the live application runtime.
@@ -293,6 +303,9 @@ Current controls:
 - Protected page proxy
 - Per-resource ownership verification
 - Server-side input and upload validation
+- PostgreSQL-backed authentication and per-user chat rate limits
+- Bounded authentication fields, chat messages, attachments, and injected file context
+- Sanitized provider failures and upstream request deadlines
 - Secrets loaded only from environment variables
 - No real provider credentials in tests
 - Test-database identity guard and deterministic cleanup
@@ -309,18 +322,18 @@ Intentional scope limits:
 - No binary file storage
 - No offline message queue
 
-Authentication rate limiting is not yet implemented and should be added before exposing the service to sustained untrusted traffic.
+The fixed-window rate limiter is shared through PostgreSQL, so enforcement remains consistent across multiple application instances. Larger public deployments should move high-volume counters to a dedicated low-latency store such as Redis.
 
 ## 12. Scalability notes
 
 The current architecture is appropriate for a small single-region product or demonstration deployment. Growth pressure appears in predictable places:
 
 1. **Database connections:** use Neon pooling and monitor serverless connection concurrency.
-2. **Conversation history:** requests currently load the last 20 messages; long-term products should add summarization or token-aware context selection.
+2. **Conversation history:** requests load the newest 19 historical messages plus the current message; long-term products should add summarization or token-aware context selection.
 3. **Knowledge context:** file text is inserted into prompts; larger knowledge bases need chunking, search, and retrieval rather than full-text inclusion.
 4. **Streaming duration:** provider streams occupy one request lifecycle; hosting timeouts and model latency must be monitored.
 5. **File storage:** PostgreSQL text storage is simple and transactional, but object storage plus indexed retrieval becomes preferable at larger volume.
-6. **Abuse control:** add IP/account rate limiting, request quotas, and model-cost limits before public scale.
+6. **Abuse control:** authentication and chat have baseline rate limits; add product quotas and model-cost limits before public scale.
 7. **Observability:** add structured logs, error reporting, latency metrics, and provider-usage telemetry before production growth.
 
 These are evolutionary boundaries, not requirements for the current deployment.

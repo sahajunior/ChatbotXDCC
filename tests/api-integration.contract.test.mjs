@@ -19,13 +19,14 @@ test('API integration runner isolates, migrates, starts, and cleans the test dat
 })
 
 test('integration coverage uses real HTTP boundaries and an OpenRouter stub', async () => {
-  const [suite, openrouter] = await Promise.all([
+  const [suite, openrouter, environment] = await Promise.all([
     read('tests/integration/api.test.mjs'),
     read('lib/openrouter.ts'),
+    read('lib/env.ts'),
   ])
   assert.match(suite, /fetch\(/)
   assert.match(suite, /Set-Cookie|set-cookie|getSetCookie/)
   assert.match(suite, /Forbidden/)
   assert.match(suite, /event-stream/)
-  assert.match(openrouter, /OPENROUTER_CHAT_URL/)
+  assert.match(openrouter + environment, /OPENROUTER_CHAT_URL/)
 })

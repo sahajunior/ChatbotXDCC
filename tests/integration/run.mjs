@@ -90,13 +90,42 @@ async function startOpenRouterStub(port) {
 
     const body = JSON.parse(await readBody(request))
     const authorized = request.headers.authorization === 'Bearer integration-test-key'
-    requests.push({ body, authorized })
+    const requestRecord = { body, authorized, disconnected: false }
+    requests.push(requestRecord)
+    response.on('close', () => {
+      if (!response.writableEnded) requestRecord.disconnected = true
+    })
     if (!authorized) {
       response.writeHead(401).end('Unauthorized')
       return
     }
 
     const lastContent = body.messages?.at(-1)?.content || ''
+    if (lastContent.includes('provider-secret-error')) {
+      response.writeHead(500).end('sensitive-provider-debug-payload')
+      return
+    }
+    if (lastContent.includes('timeout-provider')) {
+      response.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+      })
+      response.write(': waiting\n\n')
+      setTimeout(() => {
+        if (!response.destroyed) response.end('data: [DONE]\n\n')
+      }, 1_000)
+      return
+    }
+    if (lastContent.includes('abort-provider')) {
+      response.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+      })
+      response.write('data: {"choices":[{"delta":{"content":"Partial"}}]}\n\n')
+      return
+    }
     if (lastContent.includes('retry-once')) {
       const attempts = retryAttempts.get(lastContent) || 0
       retryAttempts.set(lastContent, attempts + 1)
@@ -150,6 +179,7 @@ async function stopApplication(child) {
 async function cleanup(testUrl, runId) {
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: testUrl }) })
   try {
+    await prisma.rateLimitBucket.deleteMany()
     const users = await prisma.user.findMany({
       where: { email: runId
         ? { startsWith: `api-${runId}-`, endsWith: '@api.integration.invalid' }
@@ -196,6 +226,7 @@ const appEnvironment = {
   JWT_SECRET: 'integration-test-secret-do-not-use-outside-tests',
   OPENROUTER_API_KEY: 'integration-test-key',
   OPENROUTER_MODEL: 'integration-test-model',
+  OPENROUTER_TIMEOUT_MS: '250',
   OPENROUTER_CHAT_URL: `${stubUrl}/api/v1/chat/completions`,
   NEXT_PUBLIC_APP_URL: baseUrl,
   API_TEST_BASE_URL: baseUrl,

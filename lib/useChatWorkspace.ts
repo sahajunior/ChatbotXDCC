@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useFeedback } from '@/components/FeedbackProvider'
 import { apiFetch, uploadFileWithProgress } from '@/lib/client-api'
+import { MAX_ATTACHED_FILES } from '@/lib/limits'
 
 export type ChatMessage = { id: string; role: string; content: string; createdAt: string }
 export type ChatProject = { id: string; name: string; type: string }
@@ -146,8 +147,12 @@ export function useChatWorkspace(projectId: string) {
     try {
       const data = await uploadFileWithProgress<{ file: ChatFile }>(`/api/projects/${projectId}/files`, file, setUploadProgress)
       setFiles((current) => [data.file, ...current])
-      setAttachedFileIds((current) => [...current, data.file.id])
-      notify(`${file.name} uploaded and attached to the next message.`, { tone: 'success' })
+      if (attachedFileIds.length >= MAX_ATTACHED_FILES) {
+        setError(`File uploaded, but only ${MAX_ATTACHED_FILES} files can be attached to one message.`)
+      } else {
+        setAttachedFileIds((current) => [...current, data.file.id])
+      }
+      notify(`${file.name} uploaded to project knowledge.`, { tone: 'success' })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not upload this file.')
     } finally {
@@ -157,6 +162,10 @@ export function useChatWorkspace(projectId: string) {
   }
 
   function toggleFile(fileId: string) {
+    if (!attachedFileIds.includes(fileId) && attachedFileIds.length >= MAX_ATTACHED_FILES) {
+      setError(`Attach no more than ${MAX_ATTACHED_FILES} files to one message.`)
+      return
+    }
     setAttachedFileIds((current) => current.includes(fileId)
       ? current.filter((id) => id !== fileId)
       : [...current, fileId])

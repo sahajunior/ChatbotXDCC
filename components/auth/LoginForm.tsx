@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { PasswordField } from '@/components/PasswordField'
 import { useFeedback } from '@/components/FeedbackProvider'
 import { useUser } from '@/lib/user-context'
+import { MAX_EMAIL_LENGTH } from '@/lib/limits'
 
 export function LoginForm({ notice }: { notice?: string }) {
   const router = useRouter()
@@ -50,7 +51,7 @@ export function LoginForm({ notice }: { notice?: string }) {
       <form onSubmit={handleSubmit} className="mt-7 space-y-5">
         <div>
           <label htmlFor="email" className="mb-1 block text-sm font-medium">Email</label>
-          <input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" className="control-focus mt-2 min-h-11 w-full rounded-xl border border-line-strong bg-panel-muted px-3 text-sm text-ink placeholder:text-ink-faint" placeholder="you@example.com" />
+          <input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={MAX_EMAIL_LENGTH} autoComplete="email" className="control-focus mt-2 min-h-11 w-full rounded-xl border border-line-strong bg-panel-muted px-3 text-sm text-ink placeholder:text-ink-faint" placeholder="you@example.com" />
         </div>
         <PasswordField value={password} onChange={setPassword} autoComplete="current-password" placeholder="Enter your password" />
         <button type="submit" disabled={loading} aria-busy={loading} className="control-focus min-h-11 w-full rounded-xl bg-brand px-4 text-sm font-semibold text-brand-contrast shadow-soft transition-colors hover:bg-brand-hover disabled:opacity-50">{loading ? 'Logging in...' : 'Log in'}</button>

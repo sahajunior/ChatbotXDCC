@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Icon } from '@/components/Icon'
+import { MAX_PASSWORD_LENGTH } from '@/lib/limits'
 
 type PasswordFieldProps = {
   value: string
@@ -26,6 +27,7 @@ export function PasswordField({ value, onChange, placeholder, autoComplete, show
           onChange={(event) => onChange(event.target.value)}
           required
           minLength={autoComplete === 'new-password' ? 8 : undefined}
+          maxLength={MAX_PASSWORD_LENGTH}
           autoComplete={autoComplete}
           className="control-focus min-h-11 w-full rounded-xl border border-line-strong bg-panel-muted px-3 pr-11 text-sm text-ink placeholder:text-ink-faint"
           placeholder={placeholder}

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useFeedback } from '@/components/FeedbackProvider'
 import { useUser } from '@/lib/user-context'
 import { PasswordField } from '@/components/PasswordField'
+import { MAX_EMAIL_LENGTH } from '@/lib/limits'
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -68,6 +69,7 @@ export default function RegisterPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
+            maxLength={MAX_EMAIL_LENGTH}
             autoComplete="email"
             className="control-focus mt-2 min-h-11 w-full rounded-xl border border-line-strong bg-panel-muted px-3 text-sm text-ink placeholder:text-ink-faint"
             placeholder="you@example.com"

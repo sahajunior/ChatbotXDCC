@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { jwtVerify } from 'jose'
+import { getJwtSecret } from '@/lib/env'
 
-const SECRET = new TextEncoder().encode(process.env.JWT_SECRET)
+const SECRET = new TextEncoder().encode(getJwtSecret())
 
 export async function proxy(request: NextRequest) {
   const token = request.cookies.get('token')?.value

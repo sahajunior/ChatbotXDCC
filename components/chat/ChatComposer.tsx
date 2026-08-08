@@ -3,6 +3,7 @@
 import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react'
 import { Icon } from '@/components/Icon'
 import type { ChatFile } from '@/lib/useChatWorkspace'
+import { MAX_CHAT_MESSAGE_LENGTH } from '@/lib/limits'
 
 type ComposerProps = {
   input: string
@@ -85,6 +86,7 @@ export function ChatComposer(props: ComposerProps) {
             ref={textareaRef}
             id="chat-message"
             rows={1}
+            maxLength={MAX_CHAT_MESSAGE_LENGTH}
             value={props.input}
             onChange={(event) => props.onInput(event.target.value)}
             onKeyDown={onKeyDown}

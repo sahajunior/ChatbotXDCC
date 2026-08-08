@@ -2,7 +2,7 @@
 
 function redirectExpiredSession() {
   if (typeof window === 'undefined' || window.location.pathname === '/login') return
-  window.location.assign('/login?notice=session-expired')
+  window.location.replace('/login?notice=session-expired')
 }
 
 export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}) {

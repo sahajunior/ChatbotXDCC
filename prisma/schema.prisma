@@ -25,6 +25,8 @@ model Project {
   updatedAt    DateTime  @updatedAt
   messages     Message[]
   files        File[]
+
+  @@index([userId, createdAt])
 }
 
 model Message {
@@ -34,6 +36,8 @@ model Message {
   role      String
   content   String
   createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
 }
 
 model File {
@@ -43,4 +47,16 @@ model File {
   filename  String
   content   String
   createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+model RateLimitBucket {
+  key         String
+  windowStart DateTime
+  count       Int      @default(1)
+  expiresAt   DateTime
+
+  @@id([key, windowStart])
+  @@index([expiresAt])
 }

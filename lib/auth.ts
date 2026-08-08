@@ -1,7 +1,8 @@
 import jwt from 'jsonwebtoken'
 import { type NextRequest } from 'next/server'
+import { getJwtSecret } from '@/lib/env'
 
-const SECRET = process.env.JWT_SECRET!
+const SECRET = getJwtSecret()
 
 export function signToken(userId: string): string {
   return jwt.sign({ userId }, SECRET, { expiresIn: '7d' })

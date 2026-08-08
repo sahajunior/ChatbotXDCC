@@ -2,9 +2,19 @@ import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { signToken } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH } from '@/lib/limits'
+import { enforceRateLimit, getClientAddress, rateLimitResponse } from '@/lib/rate-limit'
+
+const AUTH_RATE_LIMIT = { limit: 10, windowMs: 10 * 60 * 1_000 }
 
 export async function POST(request: NextRequest) {
   try {
+    const rateLimit = await enforceRateLimit({
+      key: `auth:login:${getClientAddress(request)}`,
+      ...AUTH_RATE_LIMIT,
+    })
+    if (!rateLimit.allowed) return rateLimitResponse(rateLimit)
+
     let body: { email?: unknown; password?: unknown }
     try {
       body = await request.json()
@@ -17,7 +27,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Email and password are required' }, { status: 400 })
     }
 
-    const user = await prisma.user.findUnique({ where: { email } })
+    const normalizedEmail = email.trim().toLowerCase()
+    if (normalizedEmail.length > MAX_EMAIL_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+      return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 })
+    }
+
+    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } })
     if (!user) {
       return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 })
     }

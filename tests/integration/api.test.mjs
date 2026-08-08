@@ -35,8 +35,16 @@ function streamedContent(stream) {
     .join('')
 }
 
+function streamedError(stream) {
+  return stream.split(/\r?\n/)
+    .filter((line) => line.startsWith('data: ') && line !== 'data: [DONE]')
+    .map((line) => JSON.parse(line.slice(6)).error || '')
+    .find(Boolean) || ''
+}
+
 async function request(path, { cookie, token, json, ...options } = {}) {
   const headers = new Headers(options.headers)
+  if (!headers.has('X-Forwarded-For')) headers.set('X-Forwarded-For', `integration-${runId}`)
   if (cookie) headers.set('Cookie', cookie)
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (json !== undefined) headers.set('Content-Type', 'application/json')
@@ -52,6 +60,7 @@ async function request(path, { cookie, token, json, ...options } = {}) {
 }
 
 async function cleanup() {
+  await prisma.rateLimitBucket.deleteMany()
   const users = await prisma.user.findMany({
     where: { email: { in: [ownerEmail, outsiderEmail] } },
     select: { id: true },
@@ -157,6 +166,19 @@ test('auth validates input, issues secure cookies, supports login, and clears lo
   assert.match(cleared, /Max-Age=0/i)
   assert.match(cleared, /HttpOnly/i)
   assert.match(cleared, /Secure/i)
+
+  let rateLimited = false
+  for (let attempt = 0; attempt < 12; attempt++) {
+    result = await request('/api/auth/login', {
+      method: 'POST', json: { email: ownerEmail, password: 'WrongPassword!' },
+    })
+    if (result.response.status === 429) {
+      rateLimited = true
+      assert.ok(Number(result.response.headers.get('retry-after')) >= 1)
+      break
+    }
+  }
+  assert.equal(rateLimited, true)
 })
 
 test('projects enforce authentication, validation, ownership, and CRUD persistence', async () => {
@@ -274,10 +296,22 @@ test('knowledge endpoints validate files, persist content, and enforce ownership
 })
 
 test('chat streams stubbed provider output, attaches owned files, and persists history', async () => {
+  const messagesBeforeInvalidRequests = await prisma.message.count({ where: { projectId } })
   let result = await request(`/api/projects/${projectId}/chat`, {
     method: 'POST', cookie: ownerCookie, json: { message: '   ' },
   })
   assert.equal(result.response.status, 400)
+
+  result = await request(`/api/projects/${projectId}/chat`, {
+    method: 'POST', cookie: ownerCookie, json: { message: 'x'.repeat(12_001) },
+  })
+  assert.equal(result.response.status, 400)
+
+  result = await request(`/api/projects/${projectId}/chat`, {
+    method: 'POST', cookie: ownerCookie, json: { message: 'Too many files', fileIds: Array(6).fill(fileId) },
+  })
+  assert.equal(result.response.status, 400)
+  assert.equal(await prisma.message.count({ where: { projectId } }), messagesBeforeInvalidRequests)
 
   result = await request(`/api/projects/${projectId}/chat`, {
     method: 'POST', cookie: outsiderCookie, json: { message: 'Forbidden request' },
@@ -324,6 +358,59 @@ test('chat streams stubbed provider output, attaches owned files, and persists h
   result = await request(`/api/projects/${projectId}/messages`, { cookie: ownerCookie })
   assert.deepEqual(result.body.messages.map(({ role }) => role), ['user', 'assistant', 'user', 'assistant'])
   assert.equal(result.body.messages.at(-1).content, 'Integration response verified.')
+
+  const historyBase = Date.now() - 120_000
+  await prisma.message.createMany({
+    data: Array.from({ length: 25 }, (_, index) => ({
+      projectId,
+      role: index % 2 === 0 ? 'user' : 'assistant',
+      content: `history-seed-${String(index).padStart(2, '0')}`,
+      createdAt: new Date(historyBase + index * 1_000),
+    })),
+  })
+
+  const newestResponse = await fetch(`${baseUrl}/api/projects/${projectId}/chat`, {
+    method: 'POST',
+    headers: { Cookie: ownerCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'newest-context-request' }),
+  })
+  assert.equal(streamedContent(await newestResponse.text()), 'Integration response verified.')
+  const newestInspection = await fetch(`${stubUrl}/requests`).then((stubResponse) => stubResponse.json())
+  const newestProviderRequest = newestInspection.requests.at(-1)
+  assert.equal(newestProviderRequest.body.messages.length, 21)
+  assert.equal(newestProviderRequest.body.messages.at(-1).content, 'newest-context-request')
+  assert.equal(newestProviderRequest.body.messages.some(({ content }) => content === 'history-seed-00'), false)
+  assert.equal(newestProviderRequest.body.messages.some(({ content }) => content === 'history-seed-24'), true)
+
+  const providerErrorResponse = await fetch(`${baseUrl}/api/projects/${projectId}/chat`, {
+    method: 'POST',
+    headers: { Cookie: ownerCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'provider-secret-error' }),
+  })
+  const providerErrorStream = await providerErrorResponse.text()
+  assert.match(streamedError(providerErrorStream), /temporarily unavailable/i)
+  assert.doesNotMatch(providerErrorStream, /sensitive-provider-debug-payload/)
+
+  const timeoutResponse = await fetch(`${baseUrl}/api/projects/${projectId}/chat`, {
+    method: 'POST',
+    headers: { Cookie: ownerCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'timeout-provider' }),
+  })
+  assert.match(streamedError(await timeoutResponse.text()), /too long/i)
+
+  const abortController = new AbortController()
+  const abortResponse = await fetch(`${baseUrl}/api/projects/${projectId}/chat`, {
+    method: 'POST',
+    headers: { Cookie: ownerCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'abort-provider' }),
+    signal: abortController.signal,
+  })
+  setTimeout(() => abortController.abort(), 40)
+  await assert.rejects(abortResponse.text(), (error) => error?.name === 'AbortError')
+  await new Promise((resolveDelay) => setTimeout(resolveDelay, 80))
+  const abortInspection = await fetch(`${stubUrl}/requests`).then((stubResponse) => stubResponse.json())
+  const abortedProviderRequest = abortInspection.requests.find(({ body }) => body.messages?.at(-1)?.content === 'abort-provider')
+  assert.equal(abortedProviderRequest?.disconnected, true)
 })
 
 test('project deletion cascades messages and files without affecting another user', async () => {
